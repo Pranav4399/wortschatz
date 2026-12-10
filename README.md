@@ -8,7 +8,7 @@ Open `index.html` in a browser.
 ## Study
 1. Pick a direction, then a category (`+` shows sub-groups).
 2. Say the answer aloud, press **Show answer**, then **Right** or **Wrong**. Count it as Right only if all of it was right.
-3. Keys: `Space` show · `1` or `←` wrong · `2` or `→` right · `u` undo · `Esc` back.
+3. Keys: `Space` show · `W`, `1` or `←` wrong · `C`, `2` or `→` right · `u` undo · `Esc` back.
 
 Scheduling is FSRS (the algorithm in current Anki) with Anki's default steps (1 min, 10 min) and 90% target retention.
 

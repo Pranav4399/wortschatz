@@ -373,8 +373,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'u') undo();
   else if (!view.id) return;
   else if (!view.shown && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); show(); }
-  else if (view.shown && (e.key === '1' || e.key === 'ArrowLeft')) { e.preventDefault(); grade(false); }
-  else if (view.shown && (e.key === '2' || e.key === 'ArrowRight')) { e.preventDefault(); grade(true); }
+  else if (view.shown && (['1', 'w', 'W', 'ArrowLeft'].includes(e.key))) { e.preventDefault(); grade(false); }
+  else if (view.shown && (['2', 'c', 'C', 'ArrowRight'].includes(e.key))) { e.preventDefault(); grade(true); }
 });
 
 /* Refresh counts when returning to the tab, for example the next morning. */
