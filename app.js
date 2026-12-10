@@ -31,12 +31,18 @@ let undoStack = [];
 /* ---------- storage ---------- */
 
 function blank() {
-  return { dir: 'ed', cards: {}, days: {}, settings: { newPerDay: 20, goal: 80 } };
+  return { v: 2, dir: 'ed', cards: {}, days: {}, settings: { newPerDay: 60, goal: 200 } };
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.cards) return { ...blank(), ...s, settings: { ...blank().settings, ...s.settings } };
+    if (s && s.cards) {
+      const settings = { ...blank().settings, ...s.settings };
+      /* Version 1 saved its smaller defaults with the progress. Raise them unless they were changed. */
+      if (!s.v && settings.newPerDay === 20) settings.newPerDay = 60;
+      if (!s.v && settings.goal === 80) settings.goal = 200;
+      return { ...blank(), ...s, v: 2, settings };
+    }
   } catch (e) { console.error(e); }
   return blank();
 }
@@ -224,10 +230,10 @@ function home() {
     el('div', { class: 'row' }, el('h1', null, 'Wortschatz'), el('span', { class: 'soft' }, `${streak()} day streak`)),
     el('div', { class: 'toggle' }, Object.entries(DIRS).map(([d, name]) =>
       el('button', { class: store.dir === d ? 'on' : '', 'aria-pressed': String(store.dir === d), onclick: () => { store.dir = d; save(); render(); } }, name))),
-    el('div', { class: 'soft' }, `Today: ${day.reviews} / ${goal} answers${day.reviews >= goal ? ' · goal reached' : ''} · ${newLeft()} new words left`),
+    el('div', { class: 'soft' }, `Today: ${day.reviews} / ${goal} answers${day.reviews >= goal ? ' · goal reached' : ''} · ${newLeft()} new cards left`),
     bar(day.reviews / goal),
     el('div', { class: 'levels soft' }, LEVELS.map(l => el('div', null, `${l} ${level[l][0]}/${level[l][1]}`, bar(level[l][1] ? level[l][0] / level[l][1] : 0)))),
-    el('p', { class: 'soft' }, `${learned} words learned · ${mature} mastered (not due for 3+ weeks)`),
+    el('p', { class: 'soft' }, `${learned} cards learned · ${mature} mastered (not due for 3+ weeks)`),
     el('div', { class: 'cat' }, el('div', { class: 'head' },
       el('button', { class: 'open', onclick: start(null, null, 'Everything') }, el('b', null, 'Everything (mixed)'), el('span', { class: 'count' }, all.text)))),
     ...CATEGORIES.map(c => row(...c)).filter(Boolean),
@@ -243,7 +249,7 @@ function settings() {
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importProgress });
   return el('details', { open: view.settingsOpen, ontoggle: e => { view.settingsOpen = e.target.open; } },
     el('summary', null, 'Settings and backup'),
-    num('New words per day', 'newPerDay', 0),
+    num('New cards per day', 'newPerDay', 0),
     num('Daily goal (answers)', 'goal', 1),
     el('p', { class: 'soft' }, 'Progress lives only in this browser. Export a backup now and then, or to move to another device.'),
     el('div', { class: 'row', style: 'justify-content:flex-start;margin-top:10px' },
@@ -348,8 +354,8 @@ function finished() {
   const waiting = b.later.length;
   return el('div', { class: 'card' },
     el('div', { class: 'prompt' }, waiting ? 'Short break' : 'Done for now'),
-    el('p', { class: 'hint' }, waiting ? `${waiting} words come back in a little while.` : 'Nothing else is due here.'),
-    b.fresh.length > 0 && el('p', { style: 'margin-top:20px' }, el('button', { onclick: () => { today().extra += Math.max(0, today().fresh - store.settings.newPerDay - today().extra) + 10; save(); advance(); } }, 'Learn 10 more new words')));
+    el('p', { class: 'hint' }, waiting ? `${waiting} cards come back in a little while.` : 'Nothing else is due here.'),
+    b.fresh.length > 0 && el('p', { style: 'margin-top:20px' }, el('button', { onclick: () => { today().extra += Math.max(0, today().fresh - store.settings.newPerDay - today().extra) + 10; save(); advance(); } }, 'Learn 10 more new cards')));
 }
 
 function show() {
