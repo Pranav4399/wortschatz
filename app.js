@@ -10,7 +10,9 @@ const CATEGORIES = [
   ['number', 'Numbers & time', [['numbers', 'Numbers'], ['clock', 'Clock & date'], ['calendar', 'Days, months, seasons']]],
 ];
 const LEVELS = ['A1', 'A2', 'B1', 'B2'];
-const DIRS = { ed: 'English → German', de: 'German → English' };
+const DIRS = { ed: 'English → German', de: 'German → English', sn: 'Sentences' };
+const GENDER = { der: 'Picture it frozen in blue ice', die: 'Picture it covered in pink blossoms', das: 'Picture it buried in sand' };
+const ENDINGS = [['ung', 'die'], ['heit', 'die'], ['keit', 'die'], ['schaft', 'die'], ['ion', 'die'], ['tät', 'die'], ['chen', 'das'], ['lein', 'das']];
 const KEY = 'wortschatz.v1';
 const LEARN_AHEAD = 20 * 60 * 1000;
 const MATURE_DAYS = 21;
@@ -31,7 +33,7 @@ let undoStack = [];
 /* ---------- storage ---------- */
 
 function blank() {
-  return { v: 2, dir: 'ed', cards: {}, days: {}, settings: { newPerDay: 60, goal: 200 } };
+  return { v: 2, dir: 'ed', cards: {}, days: {}, settings: { newPerDay: 60, goal: 200, sentencesPerDay: 20 } };
 }
 function load() {
   try {
@@ -78,7 +80,21 @@ function streak() {
 
 const inScope = (card, pos, group) => (!pos || card.p === pos) && (!group || card.g.includes(group));
 const stateOf = (dir, id) => store.cards[dir + '|' + id];
-const newLeft = () => Math.max(0, store.settings.newPerDay + today().extra - today().fresh);
+/* Sentences have their own daily allowance, so they do not use up the new words. */
+const quota = () => store.dir === 'sn'
+  ? { limit: store.settings.sentencesPerDay, used: 'freshS', extra: 'extraS' }
+  : { limit: store.settings.newPerDay, used: 'fresh', extra: 'extra' };
+const newLeft = () => {
+  const q = quota();
+  return Math.max(0, q.limit + (today()[q.extra] || 0) - (today()[q.used] || 0));
+};
+
+/* A word's sentence unlocks once the word has been learned in either direction. */
+const learnedWord = id => ['ed', 'de'].some(d => {
+  const s = stateOf(d, id);
+  return s && (s.state === State.Review || s.state === State.Relearning);
+});
+const available = c => store.dir !== 'sn' || Boolean(c.ex && c.exen && (stateOf('sn', c.id) || learnedWord(c.id)));
 
 function buckets(pos, group) {
   const now = new Date();
@@ -91,7 +107,9 @@ function buckets(pos, group) {
   for (const c of DECK) {
     if (!inScope(c, pos, group)) continue;
     const s = stateOf(dir, c.id);
-    if (!s) {
+    if (!s && dir === 'sn') {
+      if (available(c)) out.fresh.push(c);
+    } else if (!s) {
       /* Do not introduce the same word in both directions on one day. */
       const sib = stateOf(other, c.id);
       if (!sib || sib.first !== key) out.fresh.push(c);
@@ -143,7 +161,7 @@ function answer(id, right) {
   };
   day.reviews++;
   if (right) day.right++;
-  if (!prev) day.fresh++;
+  if (!prev) day[quota().used] = (day[quota().used] || 0) + 1;
   save();
 }
 
@@ -198,6 +216,7 @@ function home() {
   const level = Object.fromEntries(LEVELS.map(l => [l, [0, 0]]));
   for (const c of DECK) {
     const s = stateOf(store.dir, c.id);
+    if (store.dir === 'sn' && !c.ex) continue;
     level[c.lv][1]++;
     if (!s || s.state !== State.Review) continue;
     learned++;
@@ -208,7 +227,7 @@ function home() {
   const counts = (pos, group) => {
     const b = buckets(pos, group);
     const due = b.review.length + b.learning.length + b.later.length;
-    const total = DECK.filter(c => inScope(c, pos, group)).length;
+    const total = DECK.filter(c => inScope(c, pos, group) && available(c)).length;
     return { total, text: due ? `${due} due · ${total}` : `${total}` };
   };
   const start = (pos, group, title) => () => { view = { name: 'review', pos, group, title }; advance(); };
@@ -230,15 +249,18 @@ function home() {
     el('div', { class: 'row' }, el('h1', null, 'Wortschatz'), el('span', { class: 'soft' }, `${streak()} day streak`)),
     el('div', { class: 'toggle' }, Object.entries(DIRS).map(([d, name]) =>
       el('button', { class: store.dir === d ? 'on' : '', 'aria-pressed': String(store.dir === d), onclick: () => { store.dir = d; save(); render(); } }, name))),
-    el('div', { class: 'soft' }, `Today: ${day.reviews} / ${goal} answers${day.reviews >= goal ? ' · goal reached' : ''} · ${newLeft()} new cards left`),
+    el('div', { class: 'soft' }, `Today: ${day.reviews} / ${goal} answers${day.reviews >= goal ? ' · goal reached' : ''} · ${newLeft()} new ${store.dir === 'sn' ? 'sentences' : 'cards'} left`),
     bar(day.reviews / goal),
     el('div', { class: 'levels soft' }, LEVELS.map(l => el('div', null, `${l} ${level[l][0]}/${level[l][1]}`, bar(level[l][1] ? level[l][0] / level[l][1] : 0)))),
     el('p', { class: 'soft' }, `${learned} cards learned · ${mature} mastered (not due for 3+ weeks)`),
+    store.dir === 'sn' && el('p', { class: 'soft note' }, all.total
+      ? 'Say the whole sentence in German. Right means the meaning, article, verb position and verb form are correct. Other wording is fine.'
+      : 'No sentences yet. A sentence unlocks once you have learned its word, so study some words first.'),
     el('div', { class: 'cat' }, el('div', { class: 'head' },
       el('button', { class: 'open', onclick: start(null, null, 'Everything') }, el('b', null, 'Everything (mixed)'), el('span', { class: 'count' }, all.text)))),
-    ...CATEGORIES.map(c => row(...c)).filter(Boolean),
+    ...CATEGORIES.map(c => row(...c)),
     settings(),
-  ];
+  ].filter(Boolean);
 }
 
 function settings() {
@@ -250,6 +272,7 @@ function settings() {
   return el('details', { open: view.settingsOpen, ontoggle: e => { view.settingsOpen = e.target.open; } },
     el('summary', null, 'Settings and backup'),
     num('New cards per day', 'newPerDay', 0),
+    num('New sentences per day', 'sentencesPerDay', 0),
     num('Daily goal (answers)', 'goal', 1),
     el('p', { class: 'soft' }, 'Progress lives only in this browser. Export a backup now and then, or to move to another device.'),
     el('div', { class: 'row', style: 'justify-content:flex-start;margin-top:10px' },
@@ -301,6 +324,32 @@ function advance() {
 
 const german = c => (c.art ? `${c.art} ${c.de}` : c.de);
 
+/* Plurals stay uncoloured, so that "die Tische" does not look feminine. */
+const pluralOnly = c => c.pl === 'no singular' || c.pl === `die ${c.de}` && c.art === 'die';
+function gender(c) {
+  if (c.p !== 'noun' && c.p !== 'number') return null;
+  const m = /^(der|die|das) \S+$/.exec(german(c));
+  return m && !pluralOnly(c) ? m[1] : null;
+}
+function word(c) {
+  const g = gender(c);
+  return g ? el('span', { class: 'g-' + g }, german(c)) : german(c);
+}
+function genderHint(c) {
+  const g = gender(c);
+  if (!g) return null;
+  const rule = ENDINGS.find(([end, art]) => art === g && c.de.length > end.length + 2 && c.de.endsWith(end));
+  return el('div', { class: 'soft' }, GENDER[g] + (rule ? ` · words ending in -${rule[0]} are usually ${g}` : ''));
+}
+
+/* Bolds the words of a sentence that belong to the card. Inflected forms it cannot match stay plain. */
+function marked(c) {
+  const skip = ['der', 'die', 'das', 'sich', 'hat', 'ist', 'es', 'no', 'plural', 'singular'];
+  const forms = new Set([c.de, c.pr, c.pt, c.pf, c.pl].filter(Boolean).join(' ').toLowerCase().split(/[^a-zäöüß]+/).filter(w => w && !skip.includes(w)));
+  const hit = w => forms.has(w) || (c.p === 'adj' && w.startsWith(c.de.toLowerCase()) && w.length <= c.de.length + 2);
+  return c.ex.split(/([A-Za-zÄÖÜäöüß]+)/).map((part, i) => (i % 2 && hit(part.toLowerCase()) ? el('b', null, part) : part));
+}
+
 function details(c) {
   const rows = [];
   if (c.p === 'verb') rows.push(['Present (er/sie)', c.pr], ['Past (Präteritum)', c.pt], ['Perfect', c.pf]);
@@ -326,21 +375,33 @@ function review() {
   const left = el('div', { class: 'soft', style: 'text-align:center' },
     `new ${Math.min(newLeft(), b.fresh.length)} · again ${b.learning.length + b.later.length} · review ${b.review.length}`);
 
+  const sentence = store.dir === 'sn';
   const toGerman = store.dir === 'ed';
-  const say = () => speak(c.p === 'verb' ? [c.de, c.pr, c.pt, c.pf].filter(Boolean).join(', ') : german(c) + (c.pl && c.pl.startsWith('die ') ? ', ' + c.pl : ''));
+  const say = () => speak(sentence ? c.ex : c.p === 'verb' ? [c.de, c.pr, c.pt, c.pf].filter(Boolean).join(', ') : german(c) + (c.pl && c.pl.startsWith('die ') ? ', ' + c.pl : ''));
   const listen = () => window.speechSynthesis && el('button', { class: 'link', onclick: say }, 'Listen');
 
-  const front = toGerman
+  const front = sentence
+    ? [el('div', { class: 'prompt sentence', lang: 'en' }, c.exen), el('div', { class: 'soft', style: 'margin-top:12px' }, 'Say the sentence in German')]
+    : toGerman
     ? [el('div', { class: 'prompt', lang: 'en' }, c.en), c.hint && el('div', { class: 'hint' }, c.hint), el('div', { class: 'soft', style: 'margin-top:12px' }, ASK[c.p])]
-    : [el('div', { class: 'prompt', lang: 'de' }, german(c)), el('div', null, listen())];
+    : [el('div', { class: 'prompt', lang: 'de' }, word(c)), el('div', null, listen())];
 
-  const back = view.shown && el('div', { class: 'answer', 'aria-live': 'polite' },
+  const hard = (stateOf(store.dir, c.id) || {}).lapses >= LEECH_LAPSES && el('div', { class: 'hint' }, 'Hard one. Say it aloud three times.');
+
+  const back = view.shown && (sentence
+    ? el('div', { class: 'answer', 'aria-live': 'polite' },
+      el('div', { class: 'main', lang: 'de' }, marked(c)),
+      el('div', null, listen()),
+      el('div', { class: 'ex' }, el('div', { lang: 'de' }, word(c), c.pr ? ` · ${c.pr} · ${c.pt} · ${c.pf}` : ''), el('div', { lang: 'en' }, c.en), genderHint(c), c.use && el('div', { class: 'soft' }, 'Use with: ' + c.use)),
+      hard)
+    : el('div', { class: 'answer', 'aria-live': 'polite' },
     toGerman
-      ? [el('div', { class: 'main', lang: 'de' }, german(c)), el('div', null, listen())]
+      ? [el('div', { class: 'main', lang: 'de' }, word(c)), el('div', null, listen())]
       : [el('div', { class: 'main', lang: 'en' }, c.en), c.hint && el('div', { class: 'hint' }, c.hint)],
+    genderHint(c),
     details(c),
     (stateOf(store.dir, c.id) || {}).lapses >= LEECH_LAPSES && el('div', { class: 'hint' }, 'Hard word. Make your own sentence with it and say it aloud.'),
-    c.ex && el('div', { class: 'ex' }, el('div', { lang: 'de' }, c.ex), el('div', { lang: 'en' }, c.exen)));
+    c.ex && el('div', { class: 'ex' }, el('div', { lang: 'de' }, c.ex), el('div', { lang: 'en' }, c.exen))));
 
   const actions = el('div', { class: 'actions' }, view.shown
     ? [el('button', { onclick: () => grade(false) }, 'Wrong'), el('button', { class: 'on', onclick: () => grade(true) }, 'Right')]
@@ -355,7 +416,7 @@ function finished() {
   return el('div', { class: 'card' },
     el('div', { class: 'prompt' }, waiting ? 'Short break' : 'Done for now'),
     el('p', { class: 'hint' }, waiting ? `${waiting} cards come back in a little while.` : 'Nothing else is due here.'),
-    b.fresh.length > 0 && el('p', { style: 'margin-top:20px' }, el('button', { onclick: () => { today().extra += Math.max(0, today().fresh - store.settings.newPerDay - today().extra) + 10; save(); advance(); } }, 'Learn 10 more new cards')));
+    b.fresh.length > 0 && el('p', { style: 'margin-top:20px' }, el('button', { onclick: () => { const q = quota(), d = today(); d[q.extra] = Math.max(d[q.extra] || 0, (d[q.used] || 0) - q.limit) + 10; save(); advance(); } }, `Learn 10 more new ${store.dir === 'sn' ? 'sentences' : 'cards'}`)));
 }
 
 function show() {

@@ -1,5 +1,5 @@
-:root { --fg: #333; --bg: #fbfbfa; --soft: #707070; --line: #d8d8d8; }
-@media (prefers-color-scheme: dark) { :root { --fg: #d6d6d6; --bg: #1c1c1c; --soft: #969696; --line: #3a3a3a; } }
+:root { --fg: #333; --bg: #fbfbfa; --soft: #707070; --line: #d8d8d8; --der: #2862b0; --die: #b8386c; --das: #8a6714; }
+@media (prefers-color-scheme: dark) { :root { --fg: #d6d6d6; --bg: #1c1c1c; --soft: #969696; --line: #3a3a3a; --der: #85aee8; --die: #ea92b4; --das: #d8b766; } }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--bg); color: var(--fg); font: 17px/1.45 system-ui, -apple-system, sans-serif; }
 main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
@@ -10,6 +10,12 @@ button:disabled { opacity: .35; cursor: default; }
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 
 .toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+.toggle button:last-child { grid-column: 1 / -1; }
+.note { margin: 8px 0; }
+.g-der { color: var(--der); }
+.g-die { color: var(--die); }
+.g-das { color: var(--das); }
+.prompt.sentence { font-size: 26px; }
 .on { background: var(--fg); color: var(--bg); }
 .bar { height: 6px; border: 1px solid var(--fg); border-radius: 3px; overflow: hidden; margin: 6px 0; }
 .bar i { display: block; height: 100%; background: var(--fg); }
